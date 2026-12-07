@@ -16,5 +16,12 @@
 
   <py-script> print('Hello, World!') </py-script>
 </body>
+
+<b><p>Today is <u><label id='today'></label></u></p></b>
+        
+        <py-script> 
+        import datetime as dt
+        pyscript.write('today', dt.date.today().strftime('%A %B %d, %Y'))
+        </py-script>
   
 </html>
