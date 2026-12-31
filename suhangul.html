@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>숫자 글자 놀이</title>
+<meta name="claude:search" content="숫자와 낱말을 익히는 어린이 놀이입니다. 곰 캐릭터가 말로 읽어 주면 왼쪽에서는 알맞은 숫자를, 오른쪽에서는 알맞은 낱말을 누릅니다. Korean number and word matching game.">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#cfeeff;--card:#fff;--ink:#17324d;--btn:#ffd447;--ok:#4cc779;--no:#ff8a80;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#132a40;--card:#22415e;--ink:#f1f8ff;--btn:#c99a12;--ok:#23804a;--no:#a8433c}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#132a40;--card:#22415e;--ink:#f1f8ff;--btn:#c99a12;--ok:#23804a;--no:#a8433c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Jua,sans-serif;text-align:center}
+main{max-width:440px;margin:auto;padding:16px}
+button{font:inherit;color:var(--ink);border:0;border-radius:18px;background:var(--card);cursor:pointer;box-shadow:0 4px 0 #0003}
+button:focus-visible{outline:4px solid var(--ink)}
+main{max-width:640px;padding:12px}
+svg{width:110px;height:110px}
+#say{font-size:1.3rem;min-height:3.6rem;margin:4px 0 10px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+section{min-width:0;display:flex;flex-direction:column;gap:12px}
+.q{background:var(--card);border-radius:22px;height:6rem;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+#numQ{font-size:1.6rem;line-height:1.2;white-space:pre}
+#wordQ{font-size:clamp(2rem,10vw,3.4rem)}
+.pad{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:8px;min-height:18rem}
+.pad button{height:52px;font-size:1.6rem}
+#numPad button{width:calc(50% - 4px);font-size:2rem}
+#wordPad button{width:100%}
+.pad button.ok{background:var(--ok)}
+.pad button.no{background:var(--no)}
+.act{font-size:1.4rem;padding:12px 4px;background:var(--btn)}
+main{max-width:480px}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+#q{font-size:4rem}
+#q.count{font-size:1.6rem;line-height:1.2;white-space:pre}
+#arena{position:relative;height:380px;margin-top:12px;background:#ffffff55;border-radius:40px;overflow:hidden}
+#arena button{position:absolute;left:0;top:0;border-radius:50%;padding:0;white-space:nowrap}
+#arena button.ok{background:var(--ok)}
+#arena button.no{background:var(--no)}
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 100 100" role="img" aria-label="웃는 곰 캐릭터">
+    <g fill="#b9773f"><circle cx="22" cy="24" r="15"/><circle cx="78" cy="24" r="15"/><circle cx="50" cy="54" r="40"/></g>
+    <ellipse cx="50" cy="68" rx="22" ry="17" fill="#ffe3bd"/>
+    <g fill="#222"><circle cx="36" cy="47" r="5"/><circle cx="64" cy="47" r="5"/><ellipse cx="50" cy="61" rx="7" ry="5"/></g>
+    <path id="mouth" d="M39 72q11 10 22 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+  <p id="say" aria-live="polite">아래 버튼을 눌러 시작해요.</p>
+  <div id="stage" hidden>
+    <div class="q" id="q">?</div>
+    <div id="arena"></div>
+  </div>
+  <div class="menu">
+    <button class="act" id="numStart">숫자 놀이</button>
+    <button class="act" id="wordStart">글자 놀이</button>
+  </div>
+</main>
+<script>
+const words=['영','일','이','삼','사','오','륙','칠','팔','구'];
+const $=id=>document.getElementById(id);
+let turn=0;
+const games={
+  num:{title:'숫자',list:['0','1','2','3','4','5','6','7','8','9'],read:i=>words[i],ask:'어느 숫자인지 눌러봐요.'},
+  word:{title:'글자',list:['가방','나비','다람쥐','라면','마술사','사과','아기','자전거','차도','파랑','하마'],read:i=>games.word.list[i],pics:['🎒','🦋','🐿️','🍜','🧙','🍎','👶','🚲','🛣️','🔵','🦛'],ask:'어느 글자인지 눌러봐요.'}
+};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+
+function speak(text){
+  $('say').textContent=text;
+  return new Promise(done=>{
+    let finished=false;
+    const end=()=>{if(!finished){finished=true;done();}};
+    if(!('speechSynthesis' in window)) return setTimeout(end,1500);
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='ko-KR';u.pitch=1.4;u.rate=0.9;
+    u.onend=u.onerror=end;
+    speechSynthesis.speak(u);
+    setTimeout(end,4500);
+  });
+}
+
+async function start(key){
+  const g=games[key],me=++turn,stop=()=>me!==turn;
+  const wait=()=>new Promise(r=>setTimeout(r,1000));
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  g.solved=false;
+  balls=[];
+  $('stage').hidden=false;
+  $('q').textContent='?';
+  $('q').className='q';
+  $('arena').innerHTML='';
+  await speak('안녕하세요.');
+  if(stop()) return;
+  await speak('우리 '+g.title+' 놀이 해요.');
+  if(stop()) return;
+
+  const all=shuffle(g.list.map((_,i)=>i));
+  g.answer=all[0];
+  const pics=games.word.pics,pic=pics[Math.floor(Math.random()*pics.length)];
+  if(g.pics) $('q').textContent=g.pics[g.answer];
+  else{
+    $('q').className='q count';
+    $('q').textContent=Array.from({length:g.answer},(_,i)=>(i&&i%3===0?'\n':'')+pic).join('');
+  }
+  launch(g,shuffle(all.slice(0,5)),key);
+  for(let n=0;n<2;n++){
+    await speak(g.read(g.answer));
+    await wait();
+    if(stop()) return;
+  }
+  speak(g.ask);
+}
+
+const GAP=22; // 약 5mm(19px)보다 넉넉하게
+let balls=[],size=0,last=0;
+
+function launch(g,picked,key){
+  const arena=$('arena'),W=arena.clientWidth,H=arena.clientHeight;
+  size=Math.min(key==='num'?72:90,Math.floor(W*0.27));
+  const spots=[[0,0],[W-size,0],[(W-size)/2,(H-size)/2],[0,H-size],[W-size,H-size]];
+  balls=picked.map((i,n)=>{
+    const el=document.createElement('button');
+    el.textContent=g.list[i];
+    el.style.width=el.style.height=size+'px';
+    el.style.fontSize=size*(key==='num'?0.55:g.list[i].length>2?0.25:0.32)+'px';
+    el.onclick=()=>pick(g,el,i);
+    arena.appendChild(el);
+    const t=Math.random()*Math.PI*2;
+    return {el,x:spots[n][0],y:spots[n][1],vx:Math.cos(t)*28,vy:Math.sin(t)*28};
+  });
+  draw();
+}
+
+function walls(o){
+  const mx=$('arena').clientWidth-size,my=$('arena').clientHeight-size;
+  if(o.x<0){o.x=0;o.vx=Math.abs(o.vx);} if(o.x>mx){o.x=mx;o.vx=-Math.abs(o.vx);}
+  if(o.y<0){o.y=0;o.vy=Math.abs(o.vy);} if(o.y>my){o.y=my;o.vy=-Math.abs(o.vy);}
+}
+
+function draw(){balls.forEach(o=>o.el.style.transform=`translate(${o.x}px,${o.y}px)`);}
+
+function move(now){
+  const dt=Math.min((now-last)/1000,0.05);last=now;
+  balls.forEach(o=>{o.x+=o.vx*dt;o.y+=o.vy*dt;walls(o);});
+  for(let k=0;k<8;k++){
+    for(let i=0;i<balls.length;i++) for(let j=i+1;j<balls.length;j++){
+      const a=balls[i],b=balls[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||0.01,min=size+GAP;
+      if(d>=min) continue;
+      const nx=dx/d,ny=dy/d,push=(min-d)/2;
+      a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
+      const v=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;
+      if(v>0){a.vx-=v*nx;a.vy-=v*ny;b.vx+=v*nx;b.vy+=v*ny;}
+      walls(a);walls(b);
+    }
+  }
+  draw();
+  requestAnimationFrame(move);
+}
+requestAnimationFrame(move);
+
+let audio;
+function fanfare(){
+  if(!audio) return;
+  const t=audio.currentTime+0.05;
+  [[523,0,.14],[523,.16,.14],[523,.32,.14],[659,.48,.3],[523,.8,.14],[659,.96,.14],[784,1.12,.8]].forEach(([f,at,len])=>{
+    const o=audio.createOscillator(),g=audio.createGain();
+    o.type='sawtooth';o.frequency.value=f;
+    g.gain.setValueAtTime(0.15,t+at);
+    g.gain.exponentialRampToValueAtTime(0.001,t+at+len);
+    o.connect(g).connect(audio.destination);
+    o.start(t+at);o.stop(t+at+len);
+  });
+}
+
+function pick(g,b,i){
+  if(g.solved) return;
+  const me=++turn;
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  if(i===g.answer){
+    g.solved=true;
+    b.className='ok';
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(AC){audio=audio||new AC();audio.resume();}
+    speak('아 맞았어요. 맞았어요.').then(()=>{if(me===turn) fanfare();});
+  }else{
+    b.className='no';
+    speak('땡! 다시 해봐요.');
+  }
+}
+$('numStart').onclick=()=>start('num');
+$('wordStart').onclick=()=>start('word');
+</script>
+</body>
+</html>
